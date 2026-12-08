@@ -13,7 +13,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -1203,26 +1203,25 @@
             // 1) Try native browser decode first (fastest, works for JPG/PNG/WebP and native HEIC)
             loadedImg = await loadBlobAsImage(file);
           } catch (nativeErr) {
-            // 2) Fallback to heic2any if native browser decode failed
-            document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm}) · HEIC 변환 중...`;
-            if (typeof window.heic2any === 'function') {
+            // 2) Fallback to modern heic-to (libheif 1.23.6, supports iOS 17/18/19+ 10-bit HEIC)
+            document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm}) · 최신 HEIC 변환 중...`;
+            if (typeof window.HeicTo === 'function') {
               try {
-                const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-                const jpgBlob = Array.isArray(converted) ? converted[0] : converted;
+                const jpgBlob = await window.HeicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
                 loadedImg = await loadBlobAsImage(jpgBlob);
                 document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm} · HEIC 변환 완료)`;
               } catch (heicErr) {
-                const detail = (heicErr && (heicErr.message || String(heicErr))) || 'HEIC 디코딩 미지원';
+                const detail = (heicErr && (heicErr.message || String(heicErr))) || 'HEIC 디코딩 오류';
                 currentSourceImg = null;
                 isMetadataVerified = false;
-                document.getElementById('exifStatusBanner').textContent = `EXIF(${dateIso} ${timeHm})는 확인됐지만 최신 아이폰 HEIC(10-bit) 변환이 브라우저에서 미지원됩니다. 아이폰 [설정→카메라→포맷→높은 호환성(JPG)]으로 촬영해 주세요. (${detail})`;
+                document.getElementById('exifStatusBanner').textContent = `EXIF(${dateIso} ${timeHm})는 확인됐지만 이미지 변환에 실패했습니다 (${detail}).`;
                 document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
                 renderAll();
-                showToast('최신 HEIC 형식 미지원: 아이폰을 JPG(높은 호환성)로 설정해 주세요.');
+                showToast('HEIC 변환 실패: ' + detail);
                 return;
               }
             } else {
-              throw new Error('브라우저 미지원 이미지 형식입니다(JPG 권장).');
+              throw new Error('HEIC 변환 라이브러리를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
             }
           }
 
