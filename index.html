@@ -1190,47 +1190,50 @@
           document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm})`;
           document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-teal-700';
 
-          const isHeic = /\.(heic|heif)$/i.test(file.name || '') || /heic|heif/i.test(file.type || '') || (() => {
-            try {
-              const sig = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 32)));
-              return /ftyp(heic|heix|hevc|mif1|msf1)/i.test(sig);
-            } catch (e) { return false; }
-          })();
+          const loadBlobAsImage = (blob) => new Promise((resolve, reject) => {
+            const u = URL.createObjectURL(blob);
+            const im = new Image();
+            im.onload = () => { URL.revokeObjectURL(u); resolve(im); };
+            im.onerror = () => { URL.revokeObjectURL(u); reject(new Error('NATIVE_DECODE_FAILED')); };
+            im.src = u;
+          });
 
-          let displayBlob = file;
-          if (isHeic) {
-            document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm}) · HEIC 이미지 변환 중...`;
+          let loadedImg = null;
+          try {
+            // 1) Try native browser decode first (fastest, works for JPG/PNG/WebP and native HEIC)
+            loadedImg = await loadBlobAsImage(file);
+          } catch (nativeErr) {
+            // 2) Fallback to heic2any if native browser decode failed
+            document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm}) · HEIC 변환 중...`;
             if (typeof window.heic2any === 'function') {
-              const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-              displayBlob = Array.isArray(converted) ? converted[0] : converted;
-              document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm} · HEIC 변환 완료)`;
+              try {
+                const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+                const jpgBlob = Array.isArray(converted) ? converted[0] : converted;
+                loadedImg = await loadBlobAsImage(jpgBlob);
+                document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm} · HEIC 변환 완료)`;
+              } catch (heicErr) {
+                const detail = (heicErr && (heicErr.message || String(heicErr))) || 'HEIC 디코딩 미지원';
+                currentSourceImg = null;
+                isMetadataVerified = false;
+                document.getElementById('exifStatusBanner').textContent = `EXIF(${dateIso} ${timeHm})는 확인됐지만 최신 아이폰 HEIC(10-bit) 변환이 브라우저에서 미지원됩니다. 아이폰 [설정→카메라→포맷→높은 호환성(JPG)]으로 촬영해 주세요. (${detail})`;
+                document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
+                renderAll();
+                showToast('최신 HEIC 형식 미지원: 아이폰을 JPG(높은 호환성)로 설정해 주세요.');
+                return;
+              }
             } else {
-              throw new Error('HEIC 변환 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.');
+              throw new Error('브라우저 미지원 이미지 형식입니다(JPG 권장).');
             }
           }
 
-          const url = URL.createObjectURL(displayBlob);
-          const img = new Image();
-          img.onload = () => {
-            currentSourceImg = img;
-            URL.revokeObjectURL(url);
-            activeTab = 'capture';
-            renderAll();
-          };
-          img.onerror = () => {
-            currentSourceImg = null;
-            isMetadataVerified = false;
-            URL.revokeObjectURL(url);
-            document.getElementById('exifStatusBanner').textContent = '이미지를 표시할 수 없는 형식입니다(HEIC 등). JPG 사진이나 바로 촬영하기를 이용해 주세요.';
-            document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
-            renderAll();
-            showToast('브라우저에서 지원하지 않는 이미지 형식입니다(JPG 권장).');
-          };
-          img.src = url;
+          currentSourceImg = loadedImg;
+          activeTab = 'capture';
+          renderAll();
         } catch (err) {
-          document.getElementById('exifStatusBanner').textContent = '사진을 읽는 중 오류가 발생했습니다. 다시 시도해 주세요.';
+          const msg = (err && (err.message || String(err))) || '알 수 없는 오류';
+          document.getElementById('exifStatusBanner').textContent = `사진 읽기 오류: ${msg}`;
           document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
-          showToast('사진 읽기 오류: 다시 시도해 주세요.');
+          showToast('사진 읽기 오류: ' + msg);
         }
       }
 
