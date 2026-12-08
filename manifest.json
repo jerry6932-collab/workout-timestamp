@@ -1,9 +1,23 @@
 {
   "name": "오운완 타임스탬프",
-  "short_name": "타임스탬프",
+  "short_name": "TIME STAMP",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#0F172A",
-  "lang": "ko"
+  "background_color": "#0B0F17",
+  "theme_color": "#0B0F17",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
