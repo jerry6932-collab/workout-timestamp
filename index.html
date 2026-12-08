@@ -615,7 +615,55 @@
       let selfieMirrorEnabled = true;
       let activeDetailPhoto = null;
       let driveAccessToken = null;
+      let driveTokenExpiresAt = 0;
       let pendingConflict = null;
+      let tokenClientInstance = null;
+
+      function restoreSavedDriveToken() {
+        try {
+          const saved = JSON.parse(localStorage.getItem('wt_drive_token_v1') || 'null');
+          if (saved && saved.token && saved.expiresAt > Date.now() + 60000) {
+            driveAccessToken = saved.token;
+            driveTokenExpiresAt = saved.expiresAt;
+          }
+        } catch (e) {}
+      }
+      function persistDriveToken(token, expiresInSec) {
+        driveAccessToken = token;
+        driveTokenExpiresAt = Date.now() + ((Number(expiresInSec) || 3500) - 60) * 1000;
+        settings.driveConnected = true;
+        saveSettings();
+        try {
+          localStorage.setItem('wt_drive_token_v1', JSON.stringify({ token: driveAccessToken, expiresAt: driveTokenExpiresAt }));
+        } catch (e) {}
+      }
+      function hasValidDriveToken() {
+        return !!(driveAccessToken && Date.now() < driveTokenExpiresAt);
+      }
+      function ensureDriveToken(interactive, onReady) {
+        if (hasValidDriveToken()) { onReady(driveAccessToken); return; }
+        if (!settings.googleClientId) {
+          if (interactive) showToast('먼저 Google OAuth Client ID를 입력 후 저장해 주세요.');
+          return;
+        }
+        if (!(window.google && window.google.accounts && window.google.accounts.oauth2)) {
+          if (interactive) showToast('HTTPS 주소(GitHub Pages 등)에 배포된 환경에서 로그인할 수 있습니다.');
+          return;
+        }
+        tokenClientInstance = window.google.accounts.oauth2.initTokenClient({
+          client_id: settings.googleClientId,
+          scope: 'https://www.googleapis.com/auth/drive.appdata',
+          callback: (resp) => {
+            if (resp && resp.access_token) {
+              persistDriveToken(resp.access_token, resp.expires_in);
+              renderAll();
+              if (onReady) onReady(resp.access_token);
+            }
+          }
+        });
+        tokenClientInstance.requestAccessToken({ prompt: interactive && !settings.driveConnected ? 'consent' : '' });
+      }
+      restoreSavedDriveToken();
 
       function saveSettings() {
         try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
@@ -770,7 +818,7 @@
         const curYear = new Date().getFullYear();
         const curDenom = daysInYear(curYear);
         const curCount = activePhotos().filter(p => p.dateIso.startsWith(curYear + '-')).length;
-        document.getElementById('headerSubtitle').textContent = `올해 ${curCount} / ${curDenom}회 · ${driveAccessToken ? '드라이브 연결됨' : '로컬 저장'}`;
+        document.getElementById('headerSubtitle').textContent = `올해 ${curCount} / ${curDenom}회 · ${hasValidDriveToken() ? '드라이브 연결됨' : (settings.driveConnected ? '자동 재연결 대기' : '로컬 저장')}`;
 
         if (activeTab === 'album') renderAlbum();
         if (activeTab === 'capture') renderStampCanvas();
@@ -957,9 +1005,12 @@
         document.getElementById('toggleAutoSync').checked = !!settings.autoSync;
         document.querySelectorAll('input[name="conflictPolicy"]').forEach(r => { r.checked = r.value === settings.conflictPolicy; });
         const pill = document.getElementById('driveConnPill');
-        if (driveAccessToken) {
+        if (hasValidDriveToken()) {
           pill.textContent = '연결됨';
           pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800 shrink-0';
+        } else if (settings.driveConnected) {
+          pill.textContent = '자동 재연결';
+          pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 shrink-0';
         } else {
           pill.textContent = '미연결';
           pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 shrink-0';
@@ -1107,8 +1158,10 @@
       }
 
       async function syncWithDrive(interactive) {
-        if (!driveAccessToken) {
-          if (interactive) showToast('먼저 구글 계정을 연결해 주세요.');
+        if (!hasValidDriveToken()) {
+          if (settings.driveConnected || interactive) {
+            ensureDriveToken(interactive, () => syncWithDrive(interactive));
+          }
           return;
         }
         try {
@@ -1196,7 +1249,7 @@
         activeDetailPhoto.updatedAt = Date.now();
         await dbPutPhoto(activeDetailPhoto);
         document.getElementById('modalPhotoDetail').classList.add('hidden');
-        if (settings.autoSync && driveAccessToken) uploadToDrive();
+        if (settings.autoSync && (hasValidDriveToken() || settings.driveConnected)) { ensureDriveToken(false, () => uploadToDrive()); }
         renderAll();
         showToast('인증 사진을 삭제했습니다.');
       });
@@ -1267,7 +1320,7 @@
         photos.push(item);
         await dbPutPhoto(item);
         albumYear = parseInt(dateIso.slice(0, 4), 10);
-        if (settings.autoSync && driveAccessToken) uploadToDrive();
+        if (settings.autoSync && (hasValidDriveToken() || settings.driveConnected)) { ensureDriveToken(false, () => uploadToDrive()); }
         activeTab = 'album';
         renderAll();
         showToast(`${formatCountTag(workoutNumber, daysInYear(albumYear), sameDaySeq)} 운동 인증 저장 완료!`);
@@ -1317,23 +1370,7 @@
         r.addEventListener('change', e => { settings.conflictPolicy = e.target.value; saveSettings(); });
       });
       document.getElementById('btnDriveConnect').addEventListener('click', () => {
-        if (!settings.googleClientId) { showToast('먼저 Google OAuth Client ID를 입력 후 저장해 주세요.'); return; }
-        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-          const client = window.google.accounts.oauth2.initTokenClient({
-            client_id: settings.googleClientId,
-            scope: 'https://www.googleapis.com/auth/drive.appdata',
-            callback: (resp) => {
-              if (resp && resp.access_token) {
-                driveAccessToken = resp.access_token;
-                renderAll();
-                syncWithDrive(true);
-              }
-            }
-          });
-          client.requestAccessToken();
-        } else {
-          showToast('HTTPS 주소(GitHub Pages 등)에 배포된 환경에서 로그인할 수 있습니다.');
-        }
+        ensureDriveToken(true, () => syncWithDrive(true));
       });
       document.getElementById('btnDriveSyncNow').addEventListener('click', () => syncWithDrive(true));
       document.getElementById('btnTestConflict').addEventListener('click', () => {
@@ -1378,6 +1415,10 @@
         photos = await dbGetAllPhotos();
         document.getElementById('stampCountInput').value = getNextSuggestedCount(now.getFullYear(), toIsoDate(now));
         renderAll();
+        // Previously connected -> try silent reconnect automatically once GSI loads
+        if (settings.driveConnected && settings.googleClientId && !hasValidDriveToken()) {
+          setTimeout(() => ensureDriveToken(false, () => renderAll()), 1200);
+        }
       })();
     })();
   </script>
