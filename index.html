@@ -101,7 +101,7 @@
         <label class="py-3.5 px-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer transition">
           <i data-lucide="image-plus" class="w-4 h-4"></i>
           <span>사진 업로드</span>
-          <input id="inputPhotoUpload" type="file" accept="image/*" class="hidden" />
+          <input id="inputPhotoUpload" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,application/octet-stream" class="hidden" />
         </label>
       </div>
 
@@ -1139,12 +1139,17 @@
           const exif = extractExifDate(arrayBuffer);
           if (exif) return { ...exif, source: 'EXIF 원본 메타정보' };
           const total = arrayBuffer.byteLength;
-          const headHit = scanBufferSliceForMeta(arrayBuffer, 0, Math.min(total, 98304));
+          // Fast native TextDecoder scan: first 512KB, then tail 512KB, then full buffer up to 6MB
+          const headHit = scanBufferSliceForMeta(arrayBuffer, 0, Math.min(total, 524288));
           if (headHit) return headHit;
-          if (total > 98304) {
-            const tailLen = Math.min(total - 98304, 98304);
+          if (total > 524288) {
+            const tailLen = Math.min(total - 524288, 524288);
             const tailHit = scanBufferSliceForMeta(arrayBuffer, total - tailLen, tailLen);
             if (tailHit) return tailHit;
+          }
+          if (total > 1048576 && total <= 6291456) {
+            const midHit = scanBufferSliceForMeta(arrayBuffer, 524288, total - 1048576);
+            if (midHit) return midHit;
           }
         } catch (e) {}
         return null;
@@ -1163,7 +1168,7 @@
             isMetadataVerified = false;
             document.getElementById('stampDateInput').value = '';
             document.getElementById('stampTimeInput').value = '';
-            document.getElementById('exifStatusBanner').textContent = '인증 불가: 사진 내부에 원본 촬영 메타정보(EXIF/XMP)가 없습니다. 카메라 원본 사진이나 바로 촬영하기를 사용해 주세요.';
+            document.getElementById('exifStatusBanner').textContent = `인증 불가: 파일 내부에 EXIF/XMP 메타정보가 없습니다 (${file.type || '파일'}, ${Math.round(file.size / 1024)}KB). 갤러리 압축본이 아닌 '내 파일'의 원본 사진이나 바로 촬영하기를 사용해 주세요.`;
             document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
             activeTab = 'capture';
             renderAll();
