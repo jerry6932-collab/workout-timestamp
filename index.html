@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>오운완 타임스탬프 — 운동 인증 앨범</title>
+  <meta name="theme-color" content="#0F172A" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen pb-24 md:pb-10">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="camera" class="w-4 h-4"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base font-bold text-slate-900 leading-tight truncate">오운완 타임스탬프</h1>
+          <p id="headerSubtitle" class="text-[11px] text-slate-500 leading-tight truncate">올해 0 / 365회 · 로컬 저장</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1" aria-label="주 메뉴">
+        <button data-tab="album" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">내 앨범</button>
+        <button data-tab="capture" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">인증 찍기</button>
+        <button data-tab="summary" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">결산</button>
+        <button data-tab="sync" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">설정·동기화</button>
+      </nav>
+
+      <button id="btnHeaderQuickAdd" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>인증 추가</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-3 sm:px-4 pt-4">
+    <!-- TAB 1: ALBUM (3-column square grid matching reference style) -->
+    <section id="tab-album" class="tab-panel space-y-4">
+      <!-- Year Progress & Filter Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p id="albumYearLabel" class="text-xs font-semibold text-slate-500">2026년 운동 인증</p>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span id="albumYearCount" class="text-2xl font-extrabold text-slate-900">0</span>
+              <span id="albumYearDenom" class="text-sm font-semibold text-slate-400">/ 365회</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btnAlbumPrevYear" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="이전 연도">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <span id="albumSelectedYear" class="text-sm font-bold text-slate-800 min-w-[46px] text-center">2026</span>
+            <button id="btnAlbumNextYear" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="다음 연도">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div id="albumYearBar" class="h-full bg-teal-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500">
+          <span id="albumStartNumHint">시작 번호: 1부터 자동 증가</span>
+          <button id="btnQuickEditStartNum" class="text-teal-700 font-semibold hover:underline">시작 번호 변경</button>
+        </div>
+      </div>
+
+      <!-- 3-Column Photo Grid -->
+      <div id="albumGrid" class="grid grid-cols-3 gap-1 sm:gap-1.5 rounded-xl overflow-hidden"></div>
+    </section>
+
+    <!-- TAB 2: CAPTURE / UPLOAD & TIMESTAMP EDITOR -->
+    <section id="tab-capture" class="tab-panel hidden space-y-4">
+      <!-- Capture & Upload Action Buttons -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btnOpenLiveCamera" class="py-3.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+          <i data-lucide="camera" class="w-4 h-4"></i>
+          <span>바로 촬영하기</span>
+        </button>
+        <label class="py-3.5 px-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer transition">
+          <i data-lucide="image-plus" class="w-4 h-4"></i>
+          <span>사진 업로드</span>
+          <input id="inputPhotoUpload" type="file" accept="image/*" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Native Mobile Camera Fallback Input -->
+      <div class="flex items-center justify-between bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs">
+        <span class="text-slate-600">폰 기본 카메라 앱으로 바로 찍고 싶다면?</span>
+        <label class="text-teal-700 font-bold cursor-pointer hover:underline">
+          <span>기본 카메라 열기</span>
+          <input id="inputNativeCamera" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Live Canvas Preview -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-3">
+        <div class="relative w-full aspect-square max-w-md mx-auto rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center">
+          <canvas id="stampPreviewCanvas" class="w-full h-full object-contain"></canvas>
+          <div id="previewEmptyOverlay" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-6 text-center">
+            <i data-lucide="image" class="w-10 h-10 mb-2 opacity-60"></i>
+            <p class="text-sm font-semibold text-slate-300">사진을 촬영하거나 업로드하세요</p>
+            <p class="text-xs text-slate-400 mt-1">사진의 EXIF 촬영 날짜·시간을 자동으로 읽어 타임스탬프를 입혀드립니다.</p>
+          </div>
+        </div>
+        <p id="exifStatusBanner" class="text-[11px] text-center text-slate-500">EXIF 정보 대기 중</p>
+      </div>
+
+      <!-- Stamp Controls -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">운동 날짜</label>
+            <input id="stampDateInput" type="date" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">운동 시간</label>
+            <input id="stampTimeInput" type="time" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 items-end">
+          <div>
+            <label id="stampCountLabel" class="block text-xs font-semibold text-slate-600 mb-1">올해 몇 번째 운동 ( / 365)</label>
+            <input id="stampCountInput" type="number" min="1" max="999" value="1" class="w-full px-3 py-2 text-sm font-bold rounded-xl border border-slate-200" />
+          </div>
+          <label class="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs font-semibold text-slate-700">
+            <input id="toggleShowCount" type="checkbox" checked class="w-4 h-4 accent-teal-700" />
+            <span>N/365 횟수 표시</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">스탬프 위치</label>
+            <select id="selectStampPos" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white">
+              <option value="bottom-left">좌측 하단 (기본)</option>
+              <option value="bottom-right">우측 하단</option>
+              <option value="top-left">좌측 상단</option>
+              <option value="bottom-center">하단 중앙</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">간단 메모 (선택)</label>
+            <input id="stampMemoInput" type="text" placeholder="예: 하체 완료!" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200" />
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button id="btnSaveToAlbum" class="flex-1 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold shadow-sm transition">앨범에 저장</button>
+          <button id="btnDownloadStamped" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition">사진 다운로드</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SUMMARY (WEEKLY / MONTHLY / YEARLY) -->
+    <section id="tab-summary" class="tab-panel hidden space-y-4">
+      <h2 class="text-lg font-bold text-slate-900">운동 인증 결산</h2>
+
+      <div class="grid grid-cols-3 bg-slate-200/70 p-1 rounded-xl gap-1">
+        <button data-period="WEEKLY" class="period-btn py-1.5 text-xs font-semibold rounded-lg transition">주간</button>
+        <button data-period="MONTHLY" class="period-btn py-1.5 text-xs font-semibold rounded-lg transition">월간</button>
+        <button data-period="YEARLY" class="period-btn py-1.5 text-xs font-semibold rounded-lg transition">연간</button>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 px-3 py-2 flex items-center justify-between shadow-sm">
+        <button id="btnSummaryPrev" class="p-2 rounded-xl hover:bg-slate-100 text-slate-600" aria-label="이전 기간">
+          <i data-lucide="chevron-left" class="w-5 h-5"></i>
+        </button>
+        <span id="summaryTitle" class="text-sm font-bold text-slate-900">주간 결산</span>
+        <button id="btnSummaryNext" class="p-2 rounded-xl hover:bg-slate-100 text-slate-600" aria-label="다음 기간">
+          <i data-lucide="chevron-right" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500">기간 인증 횟수</p>
+          <p id="kpiTotalPhotos" class="text-2xl font-extrabold text-slate-900 mt-1">0회</p>
+          <p id="kpiDeltaText" class="text-[11px] text-teal-700 mt-0.5">-</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500">운동 출석 일수</p>
+          <p id="kpiUniqueDays" class="text-2xl font-extrabold text-slate-900 mt-1">0일</p>
+          <p id="kpiStreakText" class="text-[11px] text-slate-500 mt-0.5">최장 연속 0일</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500">주력 운동 시간대</p>
+          <p id="kpiPeakTime" class="text-xl font-bold text-slate-900 mt-1">-</p>
+          <p id="kpiPeakTimeSub" class="text-[11px] text-slate-500 mt-0.5">촬영 시각 기준</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500">연간 진행률</p>
+          <p id="kpiYearRate" class="text-xl font-bold text-teal-700 mt-1">0%</p>
+          <p id="kpiYearFraction" class="text-[11px] text-slate-500 mt-0.5">0 / 365 (윤년 자동)</p>
+        </div>
+      </div>
+
+      <!-- Bar Chart -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <h3 id="summaryChartTitle" class="text-sm font-bold text-slate-900 mb-3">인증 추이</h3>
+        <div class="relative h-60">
+          <canvas id="summaryChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Monthly Photo Calendar -->
+      <div id="monthlyCalCard" class="hidden bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <h3 id="monthlyCalTitle" class="text-sm font-bold text-slate-900 mb-3">월간 인증 캘린더</h3>
+        <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400 mb-1.5">
+          <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span>
+        </div>
+        <div id="monthlyCalGrid" class="grid grid-cols-7 gap-1"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS & GOOGLE DRIVE SYNC -->
+    <section id="tab-sync" class="tab-panel hidden space-y-4">
+      <h2 class="text-lg font-bold text-slate-900">설정 및 구글 드라이브 동기화</h2>
+
+      <!-- Counter Start Number Setting -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">올해 운동 시작 번호 설정</h3>
+          <p class="text-xs text-slate-500 mt-0.5">기본값은 1입니다. 이미 올해 다른 앱에서 116회 운동했다면 117로 설정해 이어서 기록할 수 있습니다.</p>
+        </div>
+        <div class="flex gap-2">
+          <input id="inputYearStartNum" type="number" min="1" max="999" class="flex-1 px-3 py-2 text-sm font-bold rounded-xl border border-slate-200" />
+          <button id="btnSaveStartNum" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shrink-0">저장</button>
+        </div>
+      </div>
+
+      <!-- Google Drive Sync Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">구글 드라이브 동기화 (appDataFolder)</h3>
+            <p class="text-xs text-slate-500 mt-0.5">인증 사진과 날짜·횟수 기록을 구글 드라이브에 안전하게 백업하고 복원합니다.</p>
+          </div>
+          <span id="driveConnPill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 shrink-0">미연결</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-xs font-medium text-slate-600">Google OAuth Web Client ID (기존 발급 키 재사용 가능)</label>
+          <div class="flex gap-2">
+            <input id="inputGoogleClientId" type="text" placeholder="...apps.googleusercontent.com" class="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-200" />
+            <button id="btnSaveClientId" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0">저장</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button id="btnDriveConnect" class="flex-1 min-w-[130px] py-2 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold">구글 계정 연결</button>
+          <button id="btnDriveSyncNow" class="flex-1 min-w-[130px] py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">지금 동기화</button>
+          <button id="btnTestConflict" class="py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold">충돌 선택 체험</button>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 space-y-2.5">
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold text-slate-800">사진 저장 시 자동 동기화</p>
+              <p class="text-[11px] text-slate-500">구글 계정 연결 시 새 인증 사진을 올리면 자동 백업합니다.</p>
+            </div>
+            <input id="toggleAutoSync" type="checkbox" class="w-4 h-4 accent-teal-700" />
+          </label>
+
+          <div class="space-y-1.5">
+            <p class="text-xs font-semibold text-slate-800">충돌 해결 방식</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer text-xs">
+                <input type="radio" name="conflictPolicy" value="ASK_USER" class="accent-teal-700" />
+                <span><strong>충돌 시 직접 선택</strong></span>
+              </label>
+              <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer text-xs">
+                <input type="radio" name="conflictPolicy" value="SMART_MERGE" class="accent-teal-700" />
+                <span><strong>스마트 병합</strong> (사진 통합)</span>
+              </label>
+              <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer text-xs">
+                <input type="radio" name="conflictPolicy" value="PREFER_LOCAL" class="accent-teal-700" />
+                <span><strong>내 기기 우선</strong></span>
+              </label>
+              <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer text-xs">
+                <input type="radio" name="conflictPolicy" value="PREFER_REMOTE" class="accent-teal-700" />
+                <span><strong>구글 드라이브 우선</strong></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Local JSON Backup -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">로컬 JSON 백업 / 복원</h3>
+          <p class="text-xs text-slate-500 mt-0.5">앨범 사진 전체를 파일로 저장하거나 다른 기기에서 가져올 수 있습니다.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="btnExportJson" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">백업 파일 저장</button>
+          <label class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold text-center cursor-pointer">
+            <span>백업 파일 복원</span>
+            <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Bar (matching reference layout with prominent center camera button) -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 h-16 items-center" aria-label="하단 메뉴">
+    <button data-tab="album" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+      <i data-lucide="layout-grid" class="w-5 h-5"></i><span>내 앨범</span>
+    </button>
+    <button data-tab="capture" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+      <i data-lucide="camera" class="w-5 h-5"></i><span>인증 찍기</span>
+    </button>
+    <button data-tab="summary" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+      <i data-lucide="bar-chart-3" class="w-5 h-5"></i><span>결산</span>
+    </button>
+    <button data-tab="sync" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+      <i data-lucide="settings" class="w-5 h-5"></i><span>설정</span>
+    </button>
+  </nav>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg"></div>
+
+  <!-- MODAL: Live Camera Capture -->
+  <div id="modalCamera" class="fixed inset-0 z-50 hidden bg-black flex flex-col">
+    <div class="p-4 flex items-center justify-between text-white">
+      <button id="btnCloseCamera" class="p-2 rounded-full bg-white/15"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <span class="text-sm font-bold">운동 인증 촬영</span>
+      <button id="btnFlipCamera" class="p-2 rounded-full bg-white/15" title="전면/후면 전환"><i data-lucide="refresh-cw" class="w-5 h-5"></i></button>
+    </div>
+    <div class="flex-1 flex items-center justify-center overflow-hidden bg-black">
+      <video id="cameraVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+    </div>
+    <div class="p-6 flex items-center justify-center bg-black">
+      <button id="btnShutter" class="w-16 h-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 flex items-center justify-center transition" aria-label="촬영">
+        <span class="w-12 h-12 rounded-full bg-white block"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: Photo Detail Viewer -->
+  <div id="modalPhotoDetail" class="fixed inset-0 z-40 hidden bg-slate-900/80 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="detailTitle" class="text-sm font-bold text-slate-900">인증 상세</h3>
+        <button data-close="modalPhotoDetail" class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <img id="detailImg" alt="운동 인증 사진" class="w-full rounded-xl bg-slate-900" />
+      <div class="text-xs text-slate-600 space-y-1">
+        <p id="detailMeta" class="font-semibold text-slate-800"></p>
+        <p id="detailMemo" class="text-slate-500"></p>
+      </div>
+      <div class="flex gap-2">
+        <button id="btnDetailDownload" class="flex-1 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold">사진 저장</button>
+        <button id="btnDetailDelete" class="px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Conflict Resolution -->
+  <div id="modalConflict" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">동기화 충돌 해결</h3>
+        <button data-close="modalConflict" class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600">내 기기와 구글 드라이브(또는 백업 파일)의 인증 앨범이 서로 다릅니다. 어떻게 반영할까요?</p>
+      <div class="space-y-2 text-xs">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+          <p class="font-bold text-slate-800">내 기기 (로컬)</p>
+          <p id="conflictLocalInfo" class="text-slate-600 mt-0.5">-</p>
+        </div>
+        <div class="rounded-xl bg-blue-50/70 border border-blue-200 p-3">
+          <p class="font-bold text-blue-900">구글 드라이브 / 백업</p>
+          <p id="conflictRemoteInfo" class="text-blue-800 mt-0.5">-</p>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <button id="btnResolveMerge" class="w-full py-2.5 rounded-xl bg-teal-700 text-white text-xs font-semibold">스마트 병합 (사진 모두 통합)</button>
+        <button id="btnResolveLocal" class="w-full py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-semibold">내 기기 앨범으로 덮어쓰기</button>
+        <button id="btnResolveRemote" class="w-full py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-semibold">구글 드라이브 / 백업으로 복원</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const SETTINGS_KEY = 'workout_timestamp_settings_v1';
+      const DB_NAME = 'WorkoutTimestampDB';
+      const STORE_PHOTOS = 'photos';
+      const DRIVE_FILE_NAME = 'workout_timestamp_backup.json';
+      const DAY_KR = ['일', '월', '화', '수', '목', '금', '토'];
+
+      // ---------------------------------------------------------------
+      // Helpers: Leap Year & Date Formatting
+      // ---------------------------------------------------------------
+      function isLeapYear(y) {
+        return (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+      }
+      function daysInYear(y) {
+        return isLeapYear(y) ? 366 : 365;
+      }
+      function toIsoDate(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function toTimeStr(d) {
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+      function formatKoreanDate(iso) {
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return `${y}년 ${m}월 ${d}일 (${DAY_KR[dt.getDay()]})`;
+      }
+      function formatKoreanTime(hm) {
+        const [h, m] = (hm || '00:00').split(':').map(Number);
+        const ampm = h < 12 ? '오전' : '오후';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return `${ampm} ${h12}:${String(m || 0).padStart(2, '0')}`;
+      }
+      function uid() {
+        return 'ph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      // ---------------------------------------------------------------
+      // Pure JS JPEG EXIF DateTimeOriginal Parser
+      // ---------------------------------------------------------------
+      function extractExifDate(arrayBuffer) {
+        try {
+          const view = new DataView(arrayBuffer);
+          if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) return null;
+          let offset = 2;
+          while (offset + 4 < view.byteLength) {
+            const marker = view.getUint16(offset, false);
+            offset += 2;
+            if (marker === 0xFFE1) {
+              const segLen = view.getUint16(offset, false);
+              if (view.getUint32(offset + 2, false) === 0x45786966) {
+                const tiffStart = offset + 8;
+                const little = view.getUint16(tiffStart, false) === 0x4949;
+                const firstIfdOffset = view.getUint32(tiffStart + 4, little);
+                const readString = (off, len) => {
+                  let out = '';
+                  for (let i = 0; i < len - 1 && off + i < view.byteLength; i++) {
+                    const ch = view.getUint8(off + i);
+                    if (ch === 0) break;
+                    out += String.fromCharCode(ch);
+                  }
+                  return out;
+                };
+                const scanIfd = (ifdOff) => {
+                  if (ifdOff + 2 > view.byteLength) return { dt: null, exifPtr: null };
+                  const entries = view.getUint16(ifdOff, little);
+                  let dt = null, exifPtr = null;
+                  for (let i = 0; i < entries; i++) {
+                    const eOff = ifdOff + 2 + i * 12;
+                    if (eOff + 12 > view.byteLength) break;
+                    const tag = view.getUint16(eOff, little);
+                    const count = view.getUint32(eOff + 4, little);
+                    const valOff = view.getUint32(eOff + 8, little);
+                    if (tag === 0x8769) exifPtr = tiffStart + valOff;
+                    if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) {
+                      const str = readString(tiffStart + valOff, count);
+                      if (/^\d{4}:\d{2}:\d{2}\s+\d{2}:\d{2}/.test(str)) {
+                        if (tag === 0x9003 || !dt) dt = str;
+                      }
+                    }
+                  }
+                  return { dt, exifPtr };
+                };
+                const ifd0 = scanIfd(tiffStart + firstIfdOffset);
+                let found = ifd0.dt;
+                if (ifd0.exifPtr) {
+                  const sub = scanIfd(ifd0.exifPtr);
+                  if (sub.dt) found = sub.dt;
+                }
+                if (found) {
+                  const m = found.match(/^(\d{4}):(\d{2}):(\d{2})\s+(\d{2}):(\d{2})/);
+                  if (m) return { dateIso: `${m[1]}-${m[2]}-${m[3]}`, timeHm: `${m[4]}:${m[5]}` };
+                }
+              }
+              offset += segLen;
+            } else if ((marker & 0xFF00) !== 0xFF00) {
+              break;
+            } else {
+              offset += view.getUint16(offset, false);
+            }
+          }
+        } catch (e) { /* ignore malformed EXIF */ }
+        return null;
+      }
+
+      // ---------------------------------------------------------------
+      // IndexedDB Storage (handles many photos smoothly) + fallback
+      // ---------------------------------------------------------------
+      let dbPromise = null;
+      function openDb() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(STORE_PHOTOS)) {
+                db.createObjectStore(STORE_PHOTOS, { keyPath: 'id' });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (e) { resolve(null); }
+        });
+        return dbPromise;
+      }
+
+      async function dbGetAllPhotos() {
+        const db = await openDb();
+        if (!db) return [];
+        return new Promise((resolve) => {
+          const tx = db.transaction(STORE_PHOTOS, 'readonly');
+          const req = tx.objectStore(STORE_PHOTOS).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+      }
+
+      async function dbPutPhoto(item) {
+        const db = await openDb();
+        if (!db) return;
+        return new Promise((resolve) => {
+          const tx = db.transaction(STORE_PHOTOS, 'readwrite');
+          tx.objectStore(STORE_PHOTOS).put(item);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+
+      async function dbReplaceAllPhotos(items) {
+        const db = await openDb();
+        if (!db) return;
+        return new Promise((resolve) => {
+          const tx = db.transaction(STORE_PHOTOS, 'readwrite');
+          const store = tx.objectStore(STORE_PHOTOS);
+          store.clear();
+          items.forEach(it => store.put(it));
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+
+      // ---------------------------------------------------------------
+      // State
+      // ---------------------------------------------------------------
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(SETTINGS_KEY);
+          if (raw) return Object.assign({ startNumberByYear: {}, googleClientId: '', autoSync: true, conflictPolicy: 'ASK_USER', lastSyncedAt: 0 }, JSON.parse(raw));
+        } catch (e) {}
+        return { startNumberByYear: {}, googleClientId: '', autoSync: true, conflictPolicy: 'ASK_USER', lastSyncedAt: 0 };
+      }
+
+      let settings = loadSettings();
+      let photos = [];
+      let activeTab = 'album';
+      let albumYear = new Date().getFullYear();
+      let summaryPeriod = 'MONTHLY';
+      let summaryAnchor = new Date();
+      let summaryChartInstance = null;
+      let currentSourceImg = null;
+      let cameraStream = null;
+      let cameraFacingMode = 'environment';
+      let activeDetailPhoto = null;
+      let driveAccessToken = null;
+      let pendingConflict = null;
+
+      function saveSettings() {
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+      }
+
+      function activePhotos() {
+        return photos.filter(p => !p.isDeleted).sort((a, b) => (b.dateIso + ' ' + b.timeHm).localeCompare(a.dateIso + ' ' + a.timeHm));
+      }
+
+      function getStartNum(year) {
+        return Math.max(1, parseInt(settings.startNumberByYear[String(year)] || '1', 10));
+      }
+
+      function getSameDayInfo(dateIso) {
+        const sameDay = activePhotos().filter(p => p.dateIso === dateIso);
+        const seq = sameDay.length + 1;
+        const existingNum = sameDay.length ? (Number(sameDay[0].workoutNumber) || null) : null;
+        return { seq, existingNum };
+      }
+
+      function getNextSuggestedCount(year, dateIso) {
+        if (dateIso) {
+          const info = getSameDayInfo(dateIso);
+          if (info.existingNum) return info.existingNum;
+        }
+        const yPhotos = activePhotos().filter(p => p.dateIso.startsWith(year + '-'));
+        const start = getStartNum(year);
+        if (!yPhotos.length) return start;
+        const maxNum = yPhotos.reduce((m, p) => Math.max(m, Number(p.workoutNumber) || 0), start - 1);
+        return maxNum + 1;
+      }
+
+      function formatCountTag(workoutNumber, totalDays, sameDaySeq) {
+        return sameDaySeq >= 2 ? `${workoutNumber}/${totalDays} (${sameDaySeq})` : `${workoutNumber}/${totalDays}`;
+      }
+
+      // ---------------------------------------------------------------
+      // Canvas Timestamp Renderer
+      // ---------------------------------------------------------------
+      function renderStampCanvas() {
+        const canvas = document.getElementById('stampPreviewCanvas');
+        const ctx = canvas.getContext('2d');
+        const emptyEl = document.getElementById('previewEmptyOverlay');
+        if (!currentSourceImg) {
+          canvas.width = 900; canvas.height = 900;
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(0, 0, 900, 900);
+          emptyEl.classList.remove('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        // Crop to crisp 1080x1080 square (or keep aspect ratio cleanly; square matches album grid)
+        const size = 1080;
+        canvas.width = size;
+        canvas.height = size;
+        const img = currentSourceImg;
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+
+        // Subtle dark gradient at bottom/top for crisp white text contrast
+        const pos = document.getElementById('selectStampPos').value;
+        const isTop = pos.startsWith('top');
+        const grad = isTop
+          ? ctx.createLinearGradient(0, 0, 0, size * 0.35)
+          : ctx.createLinearGradient(0, size * 0.62, 0, size);
+        grad.addColorStop(0, isTop ? 'rgba(0,0,0,0.48)' : 'rgba(0,0,0,0)');
+        grad.addColorStop(1, isTop ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,0.58)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, isTop ? 0 : size * 0.62, size, size * 0.38);
+
+        const dateIso = document.getElementById('stampDateInput').value || toIsoDate(new Date());
+        const timeHm = document.getElementById('stampTimeInput').value || toTimeStr(new Date());
+        const year = parseInt(dateIso.slice(0, 4), 10) || new Date().getFullYear();
+        const totalDays = daysInYear(year);
+        const sameDayInfo = getSameDayInfo(dateIso);
+        const seqSuffix = sameDayInfo.seq >= 2 ? ` · 오늘 (${sameDayInfo.seq})번째` : '';
+        document.getElementById('stampCountLabel').textContent = `올해 몇 번째 운동 ( / ${totalDays}${isLeapYear(year) ? ' 윤년' : ''}${seqSuffix})`;
+
+        const showCount = document.getElementById('toggleShowCount').checked;
+        const countNum = Math.max(1, parseInt(document.getElementById('stampCountInput').value || '1', 10));
+        const memo = document.getElementById('stampMemoInput').value.trim();
+
+        const lines = [
+          formatKoreanDate(dateIso),
+          formatKoreanTime(timeHm)
+        ];
+        if (showCount) lines.push(formatCountTag(countNum, totalDays, sameDayInfo.seq));
+        if (memo) lines.push(memo);
+
+        const pad = 48;
+        const fontSize = 44;
+        const lineHeight = 58;
+        ctx.font = `700 ${fontSize}px Inter, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 2;
+
+        let x = pad;
+        if (pos === 'bottom-right') { ctx.textAlign = 'right'; x = size - pad; }
+        else if (pos === 'bottom-center') { ctx.textAlign = 'center'; x = size / 2; }
+        else { ctx.textAlign = 'left'; x = pad; }
+
+        let startY = isTop ? pad + fontSize : size - pad - (lines.length - 1) * lineHeight;
+        lines.forEach((line, idx) => {
+          if (idx === 2 && showCount) {
+            ctx.font = `800 ${fontSize + 4}px Inter, "Apple SD Gothic Neo", sans-serif`;
+          } else {
+            ctx.font = `700 ${fontSize}px Inter, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+          }
+          ctx.fillText(line, x, startY + idx * lineHeight);
+        });
+        ctx.shadowBlur = 0;
+      }
+
+      // ---------------------------------------------------------------
+      // Render Views
+      // ---------------------------------------------------------------
+      function renderAll() {
+        document.querySelectorAll('.tab-panel').forEach(el => el.classList.toggle('hidden', el.id !== 'tab-' + activeTab));
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.dataset.tab === activeTab;
+          btn.classList.toggle('text-slate-900', active);
+          btn.classList.toggle('font-bold', active);
+          btn.classList.toggle('bg-slate-100', active && btn.closest('header'));
+          btn.classList.toggle('text-slate-400', !active);
+        });
+
+        const curYear = new Date().getFullYear();
+        const curDenom = daysInYear(curYear);
+        const curCount = activePhotos().filter(p => p.dateIso.startsWith(curYear + '-')).length;
+        document.getElementById('headerSubtitle').textContent = `올해 ${curCount} / ${curDenom}회 · ${driveAccessToken ? '드라이브 연결됨' : '로컬 저장'}`;
+
+        if (activeTab === 'album') renderAlbum();
+        if (activeTab === 'capture') renderStampCanvas();
+        if (activeTab === 'summary') renderSummary();
+        if (activeTab === 'sync') renderSyncSettings();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderAlbum() {
+        const yStr = String(albumYear);
+        const denom = daysInYear(albumYear);
+        const list = activePhotos().filter(p => p.dateIso.startsWith(yStr + '-'));
+        const maxDisplayed = list.length ? Math.max(...list.map(p => Number(p.workoutNumber) || 0), list.length) : 0;
+
+        document.getElementById('albumYearLabel').textContent = `${albumYear}년 운동 인증${isLeapYear(albumYear) ? ' (윤년)' : ''}`;
+        document.getElementById('albumSelectedYear').textContent = yStr;
+        document.getElementById('albumYearCount').textContent = `${list.length}`;
+        document.getElementById('albumYearDenom').textContent = `/ ${denom}일 (최근 번호 #${maxDisplayed})`;
+        document.getElementById('albumYearBar').style.width = `${Math.min(100, (list.length / denom) * 100).toFixed(1)}%`;
+        document.getElementById('albumStartNumHint').textContent = `${albumYear}년 시작 번호: ${getStartNum(albumYear)} (다음 자동 번호: ${getNextSuggestedCount(albumYear)}/${denom})`;
+
+        const grid = document.getElementById('albumGrid');
+        const nextNum = getNextSuggestedCount(albumYear);
+        const tiles = list.map(p => `
+          <button data-open-photo="${p.id}" class="relative aspect-square bg-slate-900 overflow-hidden group focus:outline-none">
+            <img src="${p.dataUrl}" alt="운동 인증 ${p.dateIso}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
+          </button>`);
+
+        // Add clean numbered placeholder slots at the end (matching reference aesthetic)
+        const emptyCount = Math.max(3, (3 - (tiles.length % 3)) % 3 || 3);
+        for (let i = 0; i < emptyCount; i++) {
+          tiles.push(`
+            <button data-go-capture="1" class="aspect-square bg-white border border-slate-100 flex flex-col items-center justify-center text-slate-200 hover:bg-slate-50 transition">
+              <span class="text-2xl font-extrabold">${nextNum + i}</span>
+              ${i === 0 ? '<span class="text-[10px] font-semibold text-teal-700 mt-1">+ 인증 추가</span>' : ''}
+            </button>`);
+        }
+        grid.innerHTML = tiles.join('');
+      }
+
+      function renderSummary() {
+        document.querySelectorAll('.period-btn').forEach(btn => {
+          const active = btn.dataset.period === summaryPeriod;
+          btn.className = 'period-btn py-1.5 text-xs font-semibold rounded-lg transition ' + (active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600');
+        });
+
+        const all = activePhotos();
+        const a = new Date(summaryAnchor);
+        let title = '', chartTitle = '', filtered = [], prevFiltered = [], bars = [];
+
+        if (summaryPeriod === 'WEEKLY') {
+          const dow = a.getDay();
+          const mon = new Date(a); mon.setDate(a.getDate() + (dow === 0 ? -6 : 1 - dow));
+          const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+          const pMon = new Date(mon); pMon.setDate(mon.getDate() - 7);
+          const pSun = new Date(sun); pSun.setDate(sun.getDate() - 7);
+          const mIso = toIsoDate(mon), sIso = toIsoDate(sun), pmIso = toIsoDate(pMon), psIso = toIsoDate(pSun);
+          title = `${mon.getMonth() + 1}/${mon.getDate()} ~ ${sun.getMonth() + 1}/${sun.getDate()} 주간 결산`;
+          chartTitle = '요일별 인증 횟수';
+          filtered = all.filter(p => p.dateIso >= mIso && p.dateIso <= sIso);
+          prevFiltered = all.filter(p => p.dateIso >= pmIso && p.dateIso <= psIso);
+          bars = ['월', '화', '수', '목', '금', '토', '일'].map((lbl, idx) => {
+            const d = new Date(mon); d.setDate(mon.getDate() + idx);
+            const iso = toIsoDate(d);
+            return { label: lbl, value: filtered.filter(p => p.dateIso === iso).length };
+          });
+        } else if (summaryPeriod === 'MONTHLY') {
+          const y = a.getFullYear(), m = a.getMonth();
+          const pref = `${y}-${String(m + 1).padStart(2, '0')}`;
+          const prevD = new Date(y, m - 1, 1);
+          const pPref = `${prevD.getFullYear()}-${String(prevD.getMonth() + 1).padStart(2, '0')}`;
+          title = `${y}년 ${m + 1}월 월간 결산`;
+          chartTitle = '주차별 인증 횟수';
+          filtered = all.filter(p => p.dateIso.startsWith(pref));
+          prevFiltered = all.filter(p => p.dateIso.startsWith(pPref));
+          bars = [1, 2, 3, 4, 5].map(w => {
+            const sd = (w - 1) * 7 + 1, ed = w * 7;
+            return { label: `${w}주차`, value: filtered.filter(p => { const dd = parseInt(p.dateIso.slice(8, 10), 10); return dd >= sd && dd <= ed; }).length };
+          });
+        } else {
+          const y = a.getFullYear();
+          title = `${y}년 연간 결산`;
+          chartTitle = '월별 인증 횟수';
+          filtered = all.filter(p => p.dateIso.startsWith(y + '-'));
+          prevFiltered = all.filter(p => p.dateIso.startsWith((y - 1) + '-'));
+          bars = Array.from({ length: 12 }, (_, idx) => {
+            const pref = `${y}-${String(idx + 1).padStart(2, '0')}`;
+            return { label: `${idx + 1}월`, value: filtered.filter(p => p.dateIso.startsWith(pref)).length };
+          });
+        }
+
+        document.getElementById('summaryTitle').textContent = title;
+        document.getElementById('summaryChartTitle').textContent = chartTitle;
+        document.getElementById('kpiTotalPhotos').textContent = `${filtered.length}회`;
+        const diff = filtered.length - prevFiltered.length;
+        document.getElementById('kpiDeltaText').textContent = `이전 기간 대비 ${diff >= 0 ? '+' : ''}${diff}회`;
+
+        const uniqueDates = Array.from(new Set(filtered.map(p => p.dateIso))).sort();
+        document.getElementById('kpiUniqueDays').textContent = `${uniqueDates.length}일`;
+
+        // Max streak in period
+        let bestStreak = 0, curStreak = 0, prevMs = null;
+        uniqueDates.forEach(iso => {
+          const ms = new Date(iso + 'T00:00:00').getTime();
+          if (prevMs !== null && ms - prevMs === 86400000) curStreak += 1;
+          else curStreak = 1;
+          if (curStreak > bestStreak) bestStreak = curStreak;
+          prevMs = ms;
+        });
+        document.getElementById('kpiStreakText').textContent = `최장 연속 ${bestStreak}일`;
+
+        // Peak Time Slot
+        const buckets = { '새벽 (0~5시)': 0, '오전 (6~11시)': 0, '오후 (12~17시)': 0, '저녁 (18~23시)': 0 };
+        filtered.forEach(p => {
+          const hr = parseInt((p.timeHm || '12:00').slice(0, 2), 10);
+          if (hr < 6) buckets['새벽 (0~5시)']++;
+          else if (hr < 12) buckets['오전 (6~11시)']++;
+          else if (hr < 18) buckets['오후 (12~17시)']++;
+          else buckets['저녁 (18~23시)']++;
+        });
+        const topBucket = Object.entries(buckets).sort((x, y) => y[1] - x[1])[0];
+        document.getElementById('kpiPeakTime').textContent = topBucket && topBucket[1] > 0 ? topBucket[0].split(' ')[0] : '-';
+        document.getElementById('kpiPeakTimeSub').textContent = topBucket && topBucket[1] > 0 ? `${topBucket[0]} (${topBucket[1]}회)` : '촬영 시각 기준';
+
+        const y = a.getFullYear();
+        const yDenom = daysInYear(y);
+        const yCount = all.filter(p => p.dateIso.startsWith(y + '-')).length;
+        document.getElementById('kpiYearRate').textContent = `${((yCount / yDenom) * 100).toFixed(1)}%`;
+        document.getElementById('kpiYearFraction').textContent = `${yCount} / ${yDenom}일${isLeapYear(y) ? ' (윤년)' : ''}`;
+
+        // Chart
+        const ctx = document.getElementById('summaryChart').getContext('2d');
+        if (summaryChartInstance) summaryChartInstance.destroy();
+        if (window.Chart) {
+          summaryChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: bars.map(b => b.label),
+              datasets: [{ data: bars.map(b => b.value), backgroundColor: '#0F766E', borderRadius: 6, maxBarThickness: 34 }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 }, grid: { color: '#F1F5F9' } },
+                x: { grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        // Monthly Thumbnail Calendar
+        const calCard = document.getElementById('monthlyCalCard');
+        if (summaryPeriod === 'MONTHLY') {
+          calCard.classList.remove('hidden');
+          const m = a.getMonth();
+          const daysCount = new Date(y, m + 1, 0).getDate();
+          const firstDow = new Date(y, m, 1).getDay();
+          const offset = firstDow === 0 ? 6 : firstDow - 1;
+          document.getElementById('monthlyCalTitle').textContent = `${y}년 ${m + 1}월 인증 캘린더 (${uniqueDates.length}일 출석)`;
+          const byDate = {};
+          filtered.forEach(p => { if (!byDate[p.dateIso]) byDate[p.dateIso] = p; });
+          let html = '';
+          for (let i = 0; i < offset; i++) html += '<div></div>';
+          for (let d = 1; d <= daysCount; d++) {
+            const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const hit = byDate[iso];
+            if (hit) {
+              html += `<button data-open-photo="${hit.id}" class="aspect-square rounded-lg overflow-hidden relative border-2 border-teal-600"><img src="${hit.dataUrl}" alt="${iso}" class="w-full h-full object-cover" /><span class="absolute bottom-0.5 right-0.5 bg-black/60 text-white text-[9px] px-1 rounded">${d}</span></button>`;
+            } else {
+              html += `<div class="aspect-square rounded-lg bg-slate-50 flex items-center justify-center text-xs text-slate-400">${d}</div>`;
+            }
+          }
+          document.getElementById('monthlyCalGrid').innerHTML = html;
+        } else {
+          calCard.classList.add('hidden');
+        }
+      }
+
+      function renderSyncSettings() {
+        document.getElementById('inputYearStartNum').value = getStartNum(albumYear);
+        document.getElementById('inputGoogleClientId').value = settings.googleClientId || '';
+        document.getElementById('toggleAutoSync').checked = !!settings.autoSync;
+        document.querySelectorAll('input[name="conflictPolicy"]').forEach(r => { r.checked = r.value === settings.conflictPolicy; });
+        const pill = document.getElementById('driveConnPill');
+        if (driveAccessToken) {
+          pill.textContent = '연결됨';
+          pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800 shrink-0';
+        } else {
+          pill.textContent = '미연결';
+          pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 shrink-0';
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Photo File Load (with EXIF parsing) & Live Camera
+      // ---------------------------------------------------------------
+      async function handleImageFile(file) {
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        const exif = extractExifDate(buf);
+        const fallback = new Date(file.lastModified || Date.now());
+        const dateIso = exif ? exif.dateIso : toIsoDate(fallback);
+        const timeHm = exif ? exif.timeHm : toTimeStr(fallback);
+
+        document.getElementById('stampDateInput').value = dateIso;
+        document.getElementById('stampTimeInput').value = timeHm;
+        const yr = parseInt(dateIso.slice(0, 4), 10);
+        document.getElementById('stampCountInput').value = getNextSuggestedCount(yr, dateIso);
+        document.getElementById('exifStatusBanner').textContent = exif
+          ? `EXIF 촬영 정보 자동 인식 완료 (${dateIso} ${timeHm})`
+          : `EXIF 정보 없음 → 파일 수정 시각 적용 (${dateIso} ${timeHm}, 직접 수정 가능)`;
+
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          currentSourceImg = img;
+          URL.revokeObjectURL(url);
+          activeTab = 'capture';
+          renderAll();
+        };
+        img.src = url;
+      }
+
+      async function startLiveCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('이 환경에서는 실시간 카메라 대신 기본 카메라/사진 업로드를 이용해 주세요.');
+          return;
+        }
+        try {
+          stopLiveCamera();
+          cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cameraFacingMode }, audio: false });
+          document.getElementById('cameraVideo').srcObject = cameraStream;
+          document.getElementById('modalCamera').classList.remove('hidden');
+          if (window.lucide) lucide.createIcons();
+        } catch (e) {
+          showToast('카메라 권한이 필요합니다. 기본 카메라 열기 또는 사진 업로드를 사용해 보세요.');
+        }
+      }
+
+      function stopLiveCamera() {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(t => t.stop());
+          cameraStream = null;
+        }
+        document.getElementById('modalCamera').classList.add('hidden');
+      }
+
+      // ---------------------------------------------------------------
+      // Google Drive Sync & Smart Merge
+      // ---------------------------------------------------------------
+      function buildBackupPayload() {
+        return { schemaVersion: 1, exportedAt: Date.now(), settings, photos };
+      }
+
+      function mergePhotos(localList, remoteList) {
+        const map = {};
+        [...(localList || []), ...(remoteList || [])].forEach(p => {
+          if (!map[p.id] || (p.updatedAt || 0) >= (map[p.id].updatedAt || 0)) map[p.id] = p;
+        });
+        return Object.values(map);
+      }
+
+      async function uploadToDrive() {
+        if (!driveAccessToken) return;
+        try {
+          const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name='${DRIVE_FILE_NAME}'+and+trashed=false&fields=files(id)`, {
+            headers: { Authorization: 'Bearer ' + driveAccessToken }
+          });
+          const searchJson = await searchRes.json();
+          const fileId = searchJson.files && searchJson.files[0] ? searchJson.files[0].id : null;
+          const boundary = 'timestamp_sync_boundary';
+          const meta = fileId ? { name: DRIVE_FILE_NAME } : { name: DRIVE_FILE_NAME, parents: ['appDataFolder'] };
+          const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(buildBackupPayload())}\r\n--${boundary}--`;
+          const url = fileId
+            ? `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart`
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+          await fetch(url, {
+            method: fileId ? 'PATCH' : 'POST',
+            headers: { Authorization: 'Bearer ' + driveAccessToken, 'Content-Type': `multipart/related; boundary=${boundary}` },
+            body
+          });
+          settings.lastSyncedAt = Date.now();
+          saveSettings();
+          renderAll();
+        } catch (e) {
+          showToast('구글 드라이브 업로드 오류: 네트워크를 확인해 주세요.');
+        }
+      }
+
+      function openConflictModal(remotePayload, source) {
+        pendingConflict = { remotePayload, source };
+        document.getElementById('conflictLocalInfo').textContent = `인증 사진 ${activePhotos().length}장`;
+        const rCnt = (remotePayload.photos || []).filter(p => !p.isDeleted).length;
+        document.getElementById('conflictRemoteInfo').textContent = `인증 사진 ${rCnt}장`;
+        document.getElementById('modalConflict').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      async function resolveConflict(choice) {
+        if (!pendingConflict) return;
+        const { remotePayload, source } = pendingConflict;
+        pendingConflict = null;
+        document.getElementById('modalConflict').classList.add('hidden');
+
+        if (choice === 'SMART_MERGE') {
+          photos = mergePhotos(photos, remotePayload.photos || []);
+          await dbReplaceAllPhotos(photos);
+          showToast('로컬과 클라우드 앨범을 스마트 병합했습니다.');
+        } else if (choice === 'USE_REMOTE') {
+          photos = remotePayload.photos || [];
+          if (remotePayload.settings?.startNumberByYear) settings.startNumberByYear = remotePayload.settings.startNumberByYear;
+          saveSettings();
+          await dbReplaceAllPhotos(photos);
+          showToast('구글 드라이브 / 백업 앨범으로 복원했습니다.');
+        } else {
+          showToast('내 기기 앨범을 유지했습니다.');
+        }
+        if (source === 'drive' && driveAccessToken) await uploadToDrive();
+        renderAll();
+      }
+
+      async function syncWithDrive(interactive) {
+        if (!driveAccessToken) {
+          if (interactive) showToast('먼저 구글 계정을 연결해 주세요.');
+          return;
+        }
+        try {
+          const res = await fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name='${DRIVE_FILE_NAME}'+and+trashed=false&fields=files(id)`, {
+            headers: { Authorization: 'Bearer ' + driveAccessToken }
+          });
+          const data = await res.json();
+          const fileId = data.files && data.files[0] ? data.files[0].id : null;
+          if (!fileId) {
+            await uploadToDrive();
+            showToast('구글 드라이브에 최초 백업을 완료했습니다.');
+            return;
+          }
+          const dl = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+            headers: { Authorization: 'Bearer ' + driveAccessToken }
+          });
+          const remotePayload = await dl.json();
+          if (settings.conflictPolicy === 'ASK_USER') openConflictModal(remotePayload, 'drive');
+          else if (settings.conflictPolicy === 'PREFER_LOCAL') { await uploadToDrive(); showToast('내 기기 앨범으로 드라이브를 업데이트했습니다.'); }
+          else if (settings.conflictPolicy === 'PREFER_REMOTE') { pendingConflict = { remotePayload, source: 'drive' }; await resolveConflict('USE_REMOTE'); }
+          else { pendingConflict = { remotePayload, source: 'drive' }; await resolveConflict('SMART_MERGE'); }
+        } catch (e) {
+          showToast('동기화 실패: 잠시 후 다시 시도하세요.');
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Event Bindings
+      // ---------------------------------------------------------------
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => { activeTab = btn.dataset.tab; renderAll(); });
+      });
+      document.getElementById('btnHeaderQuickAdd').addEventListener('click', () => {
+        activeTab = 'capture';
+        const now = new Date();
+        if (!document.getElementById('stampDateInput').value) {
+          document.getElementById('stampDateInput').value = toIsoDate(now);
+          document.getElementById('stampTimeInput').value = toTimeStr(now);
+        }
+        const curDateIso = document.getElementById('stampDateInput').value || toIsoDate(now);
+        document.getElementById('stampCountInput').value = getNextSuggestedCount(parseInt(curDateIso.slice(0, 4), 10), curDateIso);
+        renderAll();
+      });
+
+      document.getElementById('btnAlbumPrevYear').addEventListener('click', () => { albumYear -= 1; renderAlbum(); });
+      document.getElementById('btnAlbumNextYear').addEventListener('click', () => { albumYear += 1; renderAlbum(); });
+      document.getElementById('btnQuickEditStartNum').addEventListener('click', () => { activeTab = 'sync'; renderAll(); });
+
+      function openPhotoDetail(photoId) {
+        const p = activePhotos().find(x => x.id === photoId);
+        if (!p) return;
+        activeDetailPhoto = p;
+        const yr = parseInt(p.dateIso.slice(0, 4), 10);
+        const tag = formatCountTag(p.workoutNumber, daysInYear(yr), p.sameDaySeq || 1);
+        document.getElementById('detailTitle').textContent = `${formatKoreanDate(p.dateIso)} · ${tag}`;
+        document.getElementById('detailImg').src = p.dataUrl;
+        document.getElementById('detailMeta').textContent = `촬영 시각: ${formatKoreanTime(p.timeHm)} · ${tag}`;
+        document.getElementById('detailMemo').textContent = p.memo ? `메모: ${p.memo}` : '';
+        document.getElementById('modalPhotoDetail').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.getElementById('albumGrid').addEventListener('click', e => {
+        const photoBtn = e.target.closest('[data-open-photo]');
+        if (photoBtn) { openPhotoDetail(photoBtn.dataset.openPhoto); return; }
+        if (e.target.closest('[data-go-capture]')) {
+          document.getElementById('btnHeaderQuickAdd').click();
+        }
+      });
+      document.getElementById('monthlyCalGrid').addEventListener('click', e => {
+        const photoBtn = e.target.closest('[data-open-photo]');
+        if (photoBtn) openPhotoDetail(photoBtn.dataset.openPhoto);
+      });
+
+      document.getElementById('btnDetailDownload').addEventListener('click', () => {
+        if (!activeDetailPhoto) return;
+        const a = document.createElement('a');
+        a.href = activeDetailPhoto.dataUrl;
+        a.download = `workout_${activeDetailPhoto.dateIso}_${activeDetailPhoto.workoutNumber}.jpg`;
+        document.body.appendChild(a); a.click(); a.remove();
+      });
+      document.getElementById('btnDetailDelete').addEventListener('click', async () => {
+        if (!activeDetailPhoto) return;
+        activeDetailPhoto.isDeleted = true;
+        activeDetailPhoto.updatedAt = Date.now();
+        await dbPutPhoto(activeDetailPhoto);
+        document.getElementById('modalPhotoDetail').classList.add('hidden');
+        if (settings.autoSync && driveAccessToken) uploadToDrive();
+        renderAll();
+        showToast('인증 사진을 삭제했습니다.');
+      });
+
+      // Capture / Upload Events
+      document.getElementById('inputPhotoUpload').addEventListener('change', e => { if (e.target.files[0]) handleImageFile(e.target.files[0]); e.target.value = ''; });
+      document.getElementById('inputNativeCamera').addEventListener('change', e => { if (e.target.files[0]) handleImageFile(e.target.files[0]); e.target.value = ''; });
+      document.getElementById('btnOpenLiveCamera').addEventListener('click', startLiveCamera);
+      document.getElementById('btnCloseCamera').addEventListener('click', stopLiveCamera);
+      document.getElementById('btnFlipCamera').addEventListener('click', () => {
+        cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+        startLiveCamera();
+      });
+      document.getElementById('btnShutter').addEventListener('click', () => {
+        const video = document.getElementById('cameraVideo');
+        if (!video.videoWidth) return;
+        const tmp = document.createElement('canvas');
+        tmp.width = video.videoWidth; tmp.height = video.videoHeight;
+        tmp.getContext('2d').drawImage(video, 0, 0);
+        const img = new Image();
+        img.onload = () => {
+          currentSourceImg = img;
+          const now = new Date();
+          document.getElementById('stampDateInput').value = toIsoDate(now);
+          document.getElementById('stampTimeInput').value = toTimeStr(now);
+          document.getElementById('stampCountInput').value = getNextSuggestedCount(now.getFullYear(), toIsoDate(now));
+          document.getElementById('exifStatusBanner').textContent = `방금 촬영한 사진 (${toIsoDate(now)} ${toTimeStr(now)})`;
+          stopLiveCamera();
+          renderStampCanvas();
+        };
+        img.src = tmp.toDataURL('image/jpeg', 0.92);
+      });
+
+      document.getElementById('stampDateInput').addEventListener('change', e => {
+        const dIso = e.target.value;
+        if (dIso) {
+          const yr = parseInt(dIso.slice(0, 4), 10);
+          document.getElementById('stampCountInput').value = getNextSuggestedCount(yr, dIso);
+        }
+        renderStampCanvas();
+      });
+      ['stampTimeInput', 'stampCountInput', 'toggleShowCount', 'selectStampPos', 'stampMemoInput'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderStampCanvas);
+        document.getElementById(id).addEventListener('change', renderStampCanvas);
+      });
+
+      document.getElementById('btnSaveToAlbum').addEventListener('click', async () => {
+        if (!currentSourceImg) { showToast('먼저 사진을 촬영하거나 업로드해 주세요.'); return; }
+        renderStampCanvas();
+        const canvas = document.getElementById('stampPreviewCanvas');
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const dateIso = document.getElementById('stampDateInput').value || toIsoDate(new Date());
+        const timeHm = document.getElementById('stampTimeInput').value || toTimeStr(new Date());
+        const workoutNumber = Math.max(1, parseInt(document.getElementById('stampCountInput').value || '1', 10));
+        const memo = document.getElementById('stampMemoInput').value.trim();
+
+        const sameDaySeq = getSameDayInfo(dateIso).seq;
+        const item = { id: uid(), dateIso, timeHm, workoutNumber, sameDaySeq, memo, dataUrl, updatedAt: Date.now(), isDeleted: false };
+        photos.push(item);
+        await dbPutPhoto(item);
+        albumYear = parseInt(dateIso.slice(0, 4), 10);
+        if (settings.autoSync && driveAccessToken) uploadToDrive();
+        activeTab = 'album';
+        renderAll();
+        showToast(`${formatCountTag(workoutNumber, daysInYear(albumYear), sameDaySeq)} 운동 인증 저장 완료!`);
+      });
+
+      document.getElementById('btnDownloadStamped').addEventListener('click', () => {
+        if (!currentSourceImg) { showToast('먼저 사진을 촬영하거나 업로드해 주세요.'); return; }
+        renderStampCanvas();
+        const canvas = document.getElementById('stampPreviewCanvas');
+        const dateIso = document.getElementById('stampDateInput').value || toIsoDate(new Date());
+        const num = document.getElementById('stampCountInput').value || '1';
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/jpeg', 0.92);
+        a.download = `workout_${dateIso}_${num}.jpg`;
+        document.body.appendChild(a); a.click(); a.remove();
+        showToast('타임스탬프 사진을 저장했습니다.');
+      });
+
+      // Summary Events
+      document.querySelectorAll('.period-btn').forEach(btn => {
+        btn.addEventListener('click', () => { summaryPeriod = btn.dataset.period; renderSummary(); });
+      });
+      function shiftSummary(step) {
+        if (summaryPeriod === 'WEEKLY') summaryAnchor.setDate(summaryAnchor.getDate() + step * 7);
+        else if (summaryPeriod === 'MONTHLY') summaryAnchor.setMonth(summaryAnchor.getMonth() + step);
+        else summaryAnchor.setFullYear(summaryAnchor.getFullYear() + step);
+        renderSummary();
+      }
+      document.getElementById('btnSummaryPrev').addEventListener('click', () => shiftSummary(-1));
+      document.getElementById('btnSummaryNext').addEventListener('click', () => shiftSummary(1));
+
+      // Settings & Sync Events
+      document.getElementById('btnSaveStartNum').addEventListener('click', () => {
+        const val = Math.max(1, parseInt(document.getElementById('inputYearStartNum').value || '1', 10));
+        settings.startNumberByYear[String(albumYear)] = val;
+        saveSettings();
+        renderAll();
+        showToast(`${albumYear}년 시작 번호를 ${val}로 설정했습니다.`);
+      });
+      document.getElementById('btnSaveClientId').addEventListener('click', () => {
+        settings.googleClientId = document.getElementById('inputGoogleClientId').value.trim();
+        saveSettings();
+        showToast('Client ID를 저장했습니다.');
+      });
+      document.getElementById('toggleAutoSync').addEventListener('change', e => { settings.autoSync = e.target.checked; saveSettings(); });
+      document.querySelectorAll('input[name="conflictPolicy"]').forEach(r => {
+        r.addEventListener('change', e => { settings.conflictPolicy = e.target.value; saveSettings(); });
+      });
+      document.getElementById('btnDriveConnect').addEventListener('click', () => {
+        if (!settings.googleClientId) { showToast('먼저 Google OAuth Client ID를 입력 후 저장해 주세요.'); return; }
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+          const client = window.google.accounts.oauth2.initTokenClient({
+            client_id: settings.googleClientId,
+            scope: 'https://www.googleapis.com/auth/drive.appdata',
+            callback: (resp) => {
+              if (resp && resp.access_token) {
+                driveAccessToken = resp.access_token;
+                renderAll();
+                syncWithDrive(true);
+              }
+            }
+          });
+          client.requestAccessToken();
+        } else {
+          showToast('HTTPS 주소(GitHub Pages 등)에 배포된 환경에서 로그인할 수 있습니다.');
+        }
+      });
+      document.getElementById('btnDriveSyncNow').addEventListener('click', () => syncWithDrive(true));
+      document.getElementById('btnTestConflict').addEventListener('click', () => {
+        openConflictModal({ photos: [...photos, { id: 'demo_remote', dateIso: toIsoDate(new Date()), timeHm: '19:30', workoutNumber: 99, memo: '다른 기기 인증', dataUrl: '', updatedAt: Date.now(), isDeleted: false }] }, 'demo');
+      });
+      document.getElementById('btnResolveMerge').addEventListener('click', () => resolveConflict('SMART_MERGE'));
+      document.getElementById('btnResolveLocal').addEventListener('click', () => resolveConflict('USE_LOCAL'));
+      document.getElementById('btnResolveRemote').addEventListener('click', () => resolveConflict('USE_REMOTE'));
+
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(buildBackupPayload())], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `workout_timestamp_backup_${toIsoDate(new Date())}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+        showToast('백업 파일을 저장했습니다.');
+      });
+      document.getElementById('inputImportJson').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const parsed = JSON.parse(String(r.result));
+            if (!Array.isArray(parsed.photos)) throw new Error();
+            openConflictModal(parsed, 'json');
+          } catch (err) { showToast('올바른 백업 파일이 아닙니다.'); }
+          e.target.value = '';
+        };
+        r.readAsText(f);
+      });
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
+      });
+
+      // Boot
+      (async function init() {
+        const now = new Date();
+        document.getElementById('stampDateInput').value = toIsoDate(now);
+        document.getElementById('stampTimeInput').value = toTimeStr(now);
+        photos = await dbGetAllPhotos();
+        document.getElementById('stampCountInput').value = getNextSuggestedCount(now.getFullYear(), toIsoDate(now));
+        renderAll();
+      })();
+    })();
+  </script>
+</body>
+</html>
