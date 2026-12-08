@@ -256,6 +256,13 @@
           <input id="inputYearStartNum" type="number" min="1" max="999" class="flex-1 px-3 py-2 text-sm font-bold rounded-xl border border-slate-200" />
           <button id="btnSaveStartNum" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shrink-0">저장</button>
         </div>
+        <label class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 cursor-pointer">
+          <div>
+            <p class="text-xs font-semibold text-slate-800">하루 다회 운동 시 365일 중복 카운트 제외</p>
+            <p class="text-[11px] text-slate-500">기본 ON: 같은 날 2번 이상 운동해도 1일로만 계산하고 (2), (3)으로 표시합니다.</p>
+          </div>
+          <input id="toggleDedupeSameDay" type="checkbox" checked class="w-4 h-4 accent-teal-700" />
+        </label>
       </div>
 
       <!-- Google Drive Sync Card -->
@@ -597,9 +604,9 @@
       function loadSettings() {
         try {
           const raw = localStorage.getItem(SETTINGS_KEY);
-          if (raw) return Object.assign({ startNumberByYear: {}, googleClientId: '', autoSync: true, conflictPolicy: 'ASK_USER', lastSyncedAt: 0 }, JSON.parse(raw));
+          if (raw) return Object.assign({ startNumberByYear: {}, dedupeSameDayCount: true, googleClientId: '', autoSync: true, conflictPolicy: 'ASK_USER', lastSyncedAt: 0 }, JSON.parse(raw));
         } catch (e) {}
-        return { startNumberByYear: {}, googleClientId: '', autoSync: true, conflictPolicy: 'ASK_USER', lastSyncedAt: 0 };
+        return { startNumberByYear: {}, dedupeSameDayCount: true, googleClientId: '', autoSync: true, conflictPolicy: 'ASK_USER', lastSyncedAt: 0 };
       }
 
       let settings = loadSettings();
@@ -684,8 +691,16 @@
         return { seq, existingNum };
       }
 
+      function countYearProgress(year) {
+        const yPhotos = activePhotos().filter(p => p.dateIso.startsWith(year + '-'));
+        if (settings.dedupeSameDayCount !== false) {
+          return new Set(yPhotos.map(p => p.dateIso)).size;
+        }
+        return yPhotos.length;
+      }
+
       function getNextSuggestedCount(year, dateIso) {
-        if (dateIso) {
+        if (dateIso && settings.dedupeSameDayCount !== false) {
           const info = getSameDayInfo(dateIso);
           if (info.existingNum) return info.existingNum;
         }
@@ -817,8 +832,9 @@
 
         const curYear = new Date().getFullYear();
         const curDenom = daysInYear(curYear);
-        const curCount = activePhotos().filter(p => p.dateIso.startsWith(curYear + '-')).length;
-        document.getElementById('headerSubtitle').textContent = `올해 ${curCount} / ${curDenom}회 · ${hasValidDriveToken() ? '드라이브 연결됨' : (settings.driveConnected ? '자동 재연결 대기' : '로컬 저장')}`;
+        const curCount = countYearProgress(curYear);
+        const unitStr = settings.dedupeSameDayCount !== false ? '일' : '회';
+        document.getElementById('headerSubtitle').textContent = `올해 ${curCount} / ${curDenom}${unitStr} · ${hasValidDriveToken() ? '드라이브 연결됨' : (settings.driveConnected ? '자동 재연결 대기' : '로컬 저장')}`;
 
         if (activeTab === 'album') renderAlbum();
         if (activeTab === 'capture') renderStampCanvas();
@@ -835,9 +851,12 @@
 
         document.getElementById('albumYearLabel').textContent = `${albumYear}년 운동 인증${isLeapYear(albumYear) ? ' (윤년)' : ''}`;
         document.getElementById('albumSelectedYear').textContent = yStr;
-        document.getElementById('albumYearCount').textContent = `${list.length}`;
-        document.getElementById('albumYearDenom').textContent = `/ ${denom}일 (최근 번호 #${maxDisplayed})`;
-        document.getElementById('albumYearBar').style.width = `${Math.min(100, (list.length / denom) * 100).toFixed(1)}%`;
+        const yearProg = countYearProgress(albumYear);
+        document.getElementById('albumYearCount').textContent = `${yearProg}`;
+        document.getElementById('albumYearDenom').textContent = settings.dedupeSameDayCount !== false
+          ? `/ ${denom}일 (총 ${list.length}장 · 최근 #${maxDisplayed})`
+          : `/ ${denom}회 (최근 #${maxDisplayed})`;
+        document.getElementById('albumYearBar').style.width = `${Math.min(100, (yearProg / denom) * 100).toFixed(1)}%`;
         document.getElementById('albumStartNumHint').textContent = `${albumYear}년 시작 번호: ${getStartNum(albumYear)} (다음 자동 번호: ${getNextSuggestedCount(albumYear)}/${denom})`;
 
         const grid = document.getElementById('albumGrid');
@@ -945,9 +964,10 @@
 
         const y = a.getFullYear();
         const yDenom = daysInYear(y);
-        const yCount = all.filter(p => p.dateIso.startsWith(y + '-')).length;
+        const yCount = countYearProgress(y);
+        const yUnit = settings.dedupeSameDayCount !== false ? '일' : '회';
         document.getElementById('kpiYearRate').textContent = `${((yCount / yDenom) * 100).toFixed(1)}%`;
-        document.getElementById('kpiYearFraction').textContent = `${yCount} / ${yDenom}일${isLeapYear(y) ? ' (윤년)' : ''}`;
+        document.getElementById('kpiYearFraction').textContent = `${yCount} / ${yDenom}${yUnit}${isLeapYear(y) ? ' (윤년)' : ''}`;
 
         // Chart
         const ctx = document.getElementById('summaryChart').getContext('2d');
@@ -1001,6 +1021,7 @@
 
       function renderSyncSettings() {
         document.getElementById('inputYearStartNum').value = getStartNum(albumYear);
+        document.getElementById('toggleDedupeSameDay').checked = settings.dedupeSameDayCount !== false;
         document.getElementById('inputGoogleClientId').value = settings.googleClientId || '';
         document.getElementById('toggleAutoSync').checked = !!settings.autoSync;
         document.querySelectorAll('input[name="conflictPolicy"]').forEach(r => { r.checked = r.value === settings.conflictPolicy; });
@@ -1353,6 +1374,14 @@
       document.getElementById('btnSummaryNext').addEventListener('click', () => shiftSummary(1));
 
       // Settings & Sync Events
+      document.getElementById('toggleDedupeSameDay').addEventListener('change', e => {
+        settings.dedupeSameDayCount = e.target.checked;
+        saveSettings();
+        const dIso = document.getElementById('stampDateInput').value || toIsoDate(new Date());
+        document.getElementById('stampCountInput').value = getNextSuggestedCount(parseInt(dIso.slice(0, 4), 10), dIso);
+        renderAll();
+        showToast(e.target.checked ? '하루 다회 운동 중복 카운트 제외(기본)로 설정했습니다.' : '하루 다회 운동도 매번 1씩 증가하도록 설정했습니다.');
+      });
       document.getElementById('btnSaveStartNum').addEventListener('click', () => {
         const val = Math.max(1, parseInt(document.getElementById('inputYearStartNum').value || '1', 10));
         settings.startNumberByYear[String(albumYear)] = val;
