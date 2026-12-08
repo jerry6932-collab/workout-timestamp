@@ -13,6 +13,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -101,7 +102,7 @@
         <label class="py-3.5 px-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer transition">
           <i data-lucide="image-plus" class="w-4 h-4"></i>
           <span>사진 업로드</span>
-          <input id="inputPhotoUpload" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,application/octet-stream" class="hidden" />
+          <input id="inputPhotoUpload" type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif,application/octet-stream" class="hidden" />
         </label>
       </div>
 
@@ -1189,7 +1190,26 @@
           document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm})`;
           document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-teal-700';
 
-          const url = URL.createObjectURL(file);
+          const isHeic = /\.(heic|heif)$/i.test(file.name || '') || /heic|heif/i.test(file.type || '') || (() => {
+            try {
+              const sig = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 32)));
+              return /ftyp(heic|heix|hevc|mif1|msf1)/i.test(sig);
+            } catch (e) { return false; }
+          })();
+
+          let displayBlob = file;
+          if (isHeic) {
+            document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm}) · HEIC 이미지 변환 중...`;
+            if (typeof window.heic2any === 'function') {
+              const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+              displayBlob = Array.isArray(converted) ? converted[0] : converted;
+              document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm} · HEIC 변환 완료)`;
+            } else {
+              throw new Error('HEIC 변환 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.');
+            }
+          }
+
+          const url = URL.createObjectURL(displayBlob);
           const img = new Image();
           img.onload = () => {
             currentSourceImg = img;
