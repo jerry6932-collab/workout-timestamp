@@ -1122,17 +1122,14 @@
       // Photo File Load (with EXIF parsing) & Live Camera
       // ---------------------------------------------------------------
       function scanBufferSliceForMeta(arrayBuffer, start, length) {
+        if (length <= 0) return null;
         const bytes = new Uint8Array(arrayBuffer, start, length);
-        let ascii = '';
-        for (let i = 0; i < bytes.length; i++) {
-          const b = bytes[i];
-          ascii += (b >= 32 && b <= 126) ? String.fromCharCode(b) : ' ';
-        }
+        const text = new TextDecoder('latin1').decode(bytes);
         // 1) Embedded EXIF ASCII datetime (JPEG / HEIC / WebP / PNG eXIf)
-        const m1 = ascii.match(/(20\d{2}):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01])\s+([01]\d|2[0-3]):([0-5]\d):([0-5]\d)/);
+        const m1 = text.match(/(20\d{2}):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)/);
         if (m1) return { dateIso: `${m1[1]}-${m1[2]}-${m1[3]}`, timeHm: `${m1[4]}:${m1[5]}`, source: 'EXIF 원본 메타정보' };
         // 2) Embedded XMP DateTimeOriginal / CreateDate
-        const m2 = ascii.match(/(?:DateTimeOriginal|CreateDate)[^0-9]{0,20}(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):([0-5]\d)/);
+        const m2 = text.match(/(?:DateTimeOriginal|CreateDate).{0,20}(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):([0-5]\d)/);
         if (m2) return { dateIso: `${m2[1]}-${m2[2]}-${m2[3]}`, timeHm: `${m2[4]}:${m2[5]}`, source: 'XMP 촬영 메타정보' };
         return null;
       }
@@ -1142,12 +1139,10 @@
           const exif = extractExifDate(arrayBuffer);
           if (exif) return { ...exif, source: 'EXIF 원본 메타정보' };
           const total = arrayBuffer.byteLength;
-          // Scan head (up to 384KB)
-          const headHit = scanBufferSliceForMeta(arrayBuffer, 0, Math.min(total, 393216));
+          const headHit = scanBufferSliceForMeta(arrayBuffer, 0, Math.min(total, 98304));
           if (headHit) return headHit;
-          // Scan tail (up to 256KB — HEIC / Samsung Motion Photos often put EXIF/XMP at tail)
-          if (total > 393216) {
-            const tailLen = Math.min(total - 393216, 262144);
+          if (total > 98304) {
+            const tailLen = Math.min(total - 98304, 98304);
             const tailHit = scanBufferSliceForMeta(arrayBuffer, total - tailLen, tailLen);
             if (tailHit) return tailHit;
           }
@@ -1157,45 +1152,61 @@
 
       async function handleImageFile(file, isNativeCameraCapture) {
         if (!file) return;
-        const buf = await file.arrayBuffer();
-        const embedded = extractEmbeddedPhotoMeta(buf);
+        try {
+          document.getElementById('exifStatusBanner').textContent = '사진 메타정보 확인 중...';
+          document.getElementById('exifStatusBanner').className = 'text-[11px] text-center text-slate-500';
+          const buf = await file.arrayBuffer();
+          const embedded = extractEmbeddedPhotoMeta(buf);
 
-        // Strictly reject gallery uploads lacking genuine embedded EXIF/XMP metadata
-        if (!embedded && !isNativeCameraCapture) {
-          currentSourceImg = null;
-          isMetadataVerified = false;
-          document.getElementById('stampDateInput').value = '';
-          document.getElementById('stampTimeInput').value = '';
-          document.getElementById('exifStatusBanner').textContent = '인증 불가: 사진 내부에 원본 촬영 메타정보(EXIF/XMP)가 없습니다. 카메라 원본 사진(텔레그램은 파일로 보내기)이나 바로 촬영하기를 사용해 주세요.';
+          if (!embedded && !isNativeCameraCapture) {
+            currentSourceImg = null;
+            isMetadataVerified = false;
+            document.getElementById('stampDateInput').value = '';
+            document.getElementById('stampTimeInput').value = '';
+            document.getElementById('exifStatusBanner').textContent = '인증 불가: 사진 내부에 원본 촬영 메타정보(EXIF/XMP)가 없습니다. 카메라 원본 사진이나 바로 촬영하기를 사용해 주세요.';
+            document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
+            activeTab = 'capture';
+            renderAll();
+            showToast('원본 촬영 메타정보(EXIF/XMP)가 없는 사진은 등록할 수 없습니다.');
+            return;
+          }
+
+          const now = new Date();
+          const detected = embedded || { dateIso: toIsoDate(now), timeHm: toTimeStr(now), source: '카메라 실시간 촬영' };
+          const dateIso = detected.dateIso;
+          const timeHm = detected.timeHm;
+          isMetadataVerified = true;
+
+          document.getElementById('stampDateInput').value = dateIso;
+          document.getElementById('stampTimeInput').value = timeHm;
+          const yr = parseInt(dateIso.slice(0, 4), 10);
+          document.getElementById('stampCountInput').value = getNextSuggestedCount(yr, dateIso);
+          document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm})`;
+          document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-teal-700';
+
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            currentSourceImg = img;
+            URL.revokeObjectURL(url);
+            activeTab = 'capture';
+            renderAll();
+          };
+          img.onerror = () => {
+            currentSourceImg = null;
+            isMetadataVerified = false;
+            URL.revokeObjectURL(url);
+            document.getElementById('exifStatusBanner').textContent = '이미지를 표시할 수 없는 형식입니다(HEIC 등). JPG 사진이나 바로 촬영하기를 이용해 주세요.';
+            document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
+            renderAll();
+            showToast('브라우저에서 지원하지 않는 이미지 형식입니다(JPG 권장).');
+          };
+          img.src = url;
+        } catch (err) {
+          document.getElementById('exifStatusBanner').textContent = '사진을 읽는 중 오류가 발생했습니다. 다시 시도해 주세요.';
           document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-red-600';
-          activeTab = 'capture';
-          renderAll();
-          showToast('원본 촬영 메타정보(EXIF/XMP)가 없는 사진은 등록할 수 없습니다.');
-          return;
+          showToast('사진 읽기 오류: 다시 시도해 주세요.');
         }
-
-        const now = new Date();
-        const detected = embedded || { dateIso: toIsoDate(now), timeHm: toTimeStr(now), source: '카메라 실시간 촬영' };
-        const dateIso = detected.dateIso;
-        const timeHm = detected.timeHm;
-        isMetadataVerified = true;
-
-        document.getElementById('stampDateInput').value = dateIso;
-        document.getElementById('stampTimeInput').value = timeHm;
-        const yr = parseInt(dateIso.slice(0, 4), 10);
-        document.getElementById('stampCountInput').value = getNextSuggestedCount(yr, dateIso);
-        document.getElementById('exifStatusBanner').textContent = `✓ ${detected.source} 확인됨 (${dateIso} ${timeHm})`;
-        document.getElementById('exifStatusBanner').className = 'text-[11px] text-center font-semibold text-teal-700';
-
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          currentSourceImg = img;
-          URL.revokeObjectURL(url);
-          activeTab = 'capture';
-          renderAll();
-        };
-        img.src = url;
       }
 
       function updateCameraMirrorUi() {
@@ -1437,8 +1448,16 @@ ${JSON.stringify(buildBackupPayload())}
       });
 
       // Capture / Upload Events
-      document.getElementById('inputPhotoUpload').addEventListener('change', e => { if (e.target.files[0]) handleImageFile(e.target.files[0], false); e.target.value = ''; });
-      document.getElementById('inputNativeCamera').addEventListener('change', e => { if (e.target.files[0]) handleImageFile(e.target.files[0], true); e.target.value = ''; });
+      document.getElementById('inputPhotoUpload').addEventListener('change', async e => {
+        const f = e.target.files && e.target.files[0];
+        if (f) await handleImageFile(f, false);
+        e.target.value = '';
+      });
+      document.getElementById('inputNativeCamera').addEventListener('change', async e => {
+        const f = e.target.files && e.target.files[0];
+        if (f) await handleImageFile(f, true);
+        e.target.value = '';
+      });
       document.getElementById('btnOpenLiveCamera').addEventListener('click', startLiveCamera);
       document.getElementById('btnCloseCamera').addEventListener('click', stopLiveCamera);
       document.getElementById('btnMirrorToggle').addEventListener('click', () => {
